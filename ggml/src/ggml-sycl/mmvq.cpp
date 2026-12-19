@@ -404,7 +404,22 @@ static void launch_mul_mat_vec_q(const void * vx, const void * vy, float * dst,
         case 6: launch(std::integral_constant<int, 6>{}); break;
         case 7: launch(std::integral_constant<int, 7>{}); break;
         case 8: launch(std::integral_constant<int, 8>{}); break;
-        default: GGML_ABORT("unsupported ncols_dst=%d", ncols_dst);
+        default:
+            // wider batches are instantiated for NVFP4 only (MMVQ_NVFP4_MAX_BATCH_SIZE), to keep the other formats' kernels as they were
+            if constexpr (std::is_same_v<block_q_t, block_nvfp4>) {
+                switch (ncols_dst) {
+                    case 9:  launch(std::integral_constant<int, 9>{});  return;
+                    case 10: launch(std::integral_constant<int, 10>{}); return;
+                    case 11: launch(std::integral_constant<int, 11>{}); return;
+                    case 12: launch(std::integral_constant<int, 12>{}); return;
+                    case 13: launch(std::integral_constant<int, 13>{}); return;
+                    case 14: launch(std::integral_constant<int, 14>{}); return;
+                    case 15: launch(std::integral_constant<int, 15>{}); return;
+                    case 16: launch(std::integral_constant<int, 16>{}); return;
+                    default: break;
+                }
+            }
+            GGML_ABORT("unsupported ncols_dst=%d", ncols_dst);
     }
 }
 
@@ -981,7 +996,7 @@ static void mul_mat_vec_nvfp4_q8_1_sycl_switch_ncols(
         const int ncols, const int nrows, const int ncols_dst,
         const int stride_col_y, const int stride_col_dst,
         dpct::queue_ptr stream) {
-    if (ncols_dst < 1 || ncols_dst > 8) {
+    if (ncols_dst < 1 || ncols_dst > MMVQ_NVFP4_MAX_BATCH_SIZE) {
         GGML_ABORT("unsupported ncols_dst=%d for NVFP4 multi-col MMVQ", ncols_dst);
     }
     launch_mul_mat_vec_q<QK_NVFP4, QI_NVFP4, block_nvfp4, VDR_NVFP4_Q8_1_MMVQ, vec_dot_nvfp4_q8_1, QK_NVFP4>(
@@ -2673,7 +2688,7 @@ void ggml_sycl_op_mul_mat_vec_q(ggml_backend_sycl_context & ctx, const ggml_tens
                 }
                 break;
             case GGML_TYPE_NVFP4:
-                if (i == 0 && src1_ncols > 1 && src1_ncols <= 8) {
+                if (i == 0 && src1_ncols > 1 && src1_ncols <= MMVQ_NVFP4_MAX_BATCH_SIZE) {
                     const int stride_col_y   = src1_padded_col_size / QK8_1;
                     const int stride_col_dst = dst->ne[0];
                     GGML_SYCL_DEBUG("Calling mul_mat_vec_nvfp4_q8_1_sycl_switch_ncols ncols=%d\n", (int)src1_ncols);

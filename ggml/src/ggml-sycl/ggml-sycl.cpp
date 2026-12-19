@@ -5312,7 +5312,8 @@ static bool can_use_xmx_batch(int device, const ggml_tensor * src0, const ggml_t
 
 static bool can_use_mul_mat_vec_q(int device, const ggml_tensor * src0, const ggml_tensor * src1, ggml_tensor * dst) {
     return ggml_is_quantized(src0->type) && src1->type == GGML_TYPE_F32 && dst->type == GGML_TYPE_F32 &&
-           (src1->ne[1] <= MMVQ_MAX_BATCH_SIZE || can_use_xmx_batch(device, src0, src1));
+           (src1->ne[1] <= MMVQ_MAX_BATCH_SIZE || can_use_xmx_batch(device, src0, src1) ||
+            (src0->type == GGML_TYPE_NVFP4 && src1->ne[1] <= MMVQ_NVFP4_MAX_BATCH_SIZE));
 }
 
 static bool can_use_mul_mat_q(const ggml_tensor * src0, const ggml_tensor * src1, ggml_tensor * dst) {

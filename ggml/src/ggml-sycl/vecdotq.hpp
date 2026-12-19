@@ -143,9 +143,23 @@ static __dpct_inline__ int mxfp4_codes_to_int8(const uint32_t x) {
 }
 
 // Same result as a kvalues_mxfp4 table lookup: x = low nibbles, y = high nibbles.
+// All 8 codes of the word are decoded at once inside their nibbles (magnitudes <= 12 fit), then split into
+// bytes, instead of two 4-code passes (after ArcAngel's fp4x8, MIT, github.com/itstxl/arcangel).
+// Magnitude m -> v: 0..4 stay, 5 6 7 -> 6 8 12 (v = m + (m - 4) for m >= 5, + 2 more for m == 7).
+// The sign is applied per byte as (v ^ 0xff) + 1, which would carry out of the byte for v == 0, so the sign
+// of a zero magnitude (-0, code 8) is dropped first.
 static __dpct_inline__ sycl::int2 get_int_from_mxfp4(const int q4) {
-    return sycl::int2(mxfp4_codes_to_int8((uint32_t) q4 & 0x0f0f0f0fu),
-                      mxfp4_codes_to_int8(((uint32_t) q4 >> 4) & 0x0f0f0f0fu));
+    const uint32_t w    = (uint32_t) q4;
+    const uint32_t m    = w & 0x77777777u;
+    const uint32_t ge5  = ((m + 0x33333333u) >> 3) & 0x11111111u;
+    const uint32_t eq7  = ((m + 0x11111111u) >> 3) & 0x11111111u;
+    const uint32_t nz   = ((m + 0x77777777u) >> 3) & 0x11111111u;
+    const uint32_t mask = (ge5 << 4) - ge5;  // 0xF in the nibbles with m >= 5
+    const uint32_t v    = m + (m & mask) - (0x44444444u & mask) + (eq7 << 1);
+    const uint32_t s    = (w >> 3) & nz;     // sign bits of the non-zero codes
+    const uint32_t vl = v & 0x0F0F0F0Fu, vh = (v >> 4) & 0x0F0F0F0Fu;
+    const uint32_t sl = s & 0x01010101u, sh = (s >> 4) & 0x01010101u;
+    return sycl::int2((int) ((vl ^ ((sl << 8) - sl)) + sl), (int) ((vh ^ ((sh << 8) - sh)) + sh));
 }
 
 #define VDR_Q2_K_Q8_1_MMVQ 1

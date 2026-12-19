@@ -98,6 +98,10 @@ template <typename Ts> struct matrix_info_t {
     std::int64_t           groupsize_info;
 };
 
+#if defined(GGML_SYCL_SPV_DOT) && defined(__SYCL_DEVICE_ONLY__)
+extern SYCL_EXTERNAL int32_t __spirv_SDotKHR(int32_t a, int32_t b, int32_t format);  // SPV_KHR_integer_dot_product
+#endif
+
 namespace dpct
 {
     typedef sycl::queue *queue_ptr;
@@ -1854,6 +1858,16 @@ namespace dpct
               4>>()
           .template convert<T>();
     }
+
+#if defined(GGML_SYCL_SPV_DOT) && defined(__SYCL_DEVICE_ONLY__)
+    // The generic template below unpacks both operands byte by byte; IGC still finds the dp4a but keeps
+    // ~4 byte moves per operand around it. The SPIR-V builtin keeps the operands packed (one DP4A).
+    // Needs -spirv-ext=+SPV_KHR_integer_dot_product at link time (see GGML_SYCL_SPV_DOT in CMakeLists.txt).
+    // Same idea as ArcAngel's kernels.h dp4a (MIT, github.com/itstxl/arcangel).
+    inline int dp4a(int a, int b, int c) {
+      return __spirv_SDotKHR(a, b, 0) + c;  // format 0: packed 4 x 8-bit
+    }
+#endif
 
     template <typename T1, typename T2, typename T3>
     inline auto dp4a(T1 a, T2 b, T3 c) {

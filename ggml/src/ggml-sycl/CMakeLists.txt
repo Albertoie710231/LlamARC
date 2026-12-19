@@ -253,6 +253,19 @@ if (GGML_SYCL_HOST_MEM_FALLBACK)
     target_compile_definitions(ggml-sycl PRIVATE GGML_SYCL_HOST_MEM_FALLBACK)
 endif()
 
+# int8 dot products as one packed DP4A (SPV_KHR_integer_dot_product) instead of dpct's byte-wise C++
+option(GGML_SYCL_SPV_DOT "ggml-sycl: dp4a through __spirv_SDotKHR" ON)
+if (GGML_SYCL_SPV_DOT AND GGML_SYCL_TARGET STREQUAL "INTEL")
+    message(STATUS "GGML_SYCL_SPV_DOT: dp4a via SPV_KHR_integer_dot_product")
+    target_compile_definitions(ggml-sycl PRIVATE GGML_SYCL_SPV_DOT)
+    if (GGML_SYCL_DEVICE_ARCH)
+        set(_ggml_sycl_spv_target spir64_gen)
+    else()
+        set(_ggml_sycl_spv_target spir64)
+    endif()
+    target_link_options(ggml-sycl PRIVATE "SHELL:-Xspirv-translator=${_ggml_sycl_spv_target} -spirv-ext=+SPV_KHR_integer_dot_product")
+endif()
+
 if (GGML_SYCL_DEVICE_ARCH)
     message(STATUS "GGML_SYCL_DEVICE_ARCH=${GGML_SYCL_DEVICE_ARCH} (AOT via spir64_gen)")
     # AOT (oneAPI 2026.2) ignores the grf_size<256> kernel property on ESIMD kernels and builds them

@@ -267,6 +267,9 @@ typedef sycl::float2 dfloat2;
 #endif // GGML_SYCL_F16
 
 #define MMVQ_MAX_BATCH_SIZE  8
+// NVFP4 also takes 9..16 columns in the mat-vec: a speculative check of a DFlash draft block (up to 16 tokens)
+// would otherwise dequantize the whole weight (vocab x hidden for the LM head) into a scratch matrix per call.
+#define MMVQ_NVFP4_MAX_BATCH_SIZE 16
 
 #if defined(GGML_SYCL_SUPPORT_XMX) && defined(__INTEL_LLVM_COMPILER) && __has_include(<sycl/ext/intel/esimd/xmx/dpas.hpp>)
 #    define GGML_SYCL_MMVQ_HAS_XMX
