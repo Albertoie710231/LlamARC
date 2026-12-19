@@ -2928,6 +2928,16 @@ ggml_backend_dev_t llama_model::dev_layer(int il) const {
     return pimpl->dev_layer.at(il).dev;
 }
 
+ggml_backend_dev_t llama_model::dev_kv(int il) const {
+    // a full-attention layer's cache grows with the context while a sliding-window layer's does not, so with
+    // kv_full_attn_gpu the full-attention caches go to the device of the last layer (the GPU when any layer is
+    // offloaded) even when their layer runs on the CPU; their attention then runs there too (llama-context.cpp)
+    if (params.kv_full_attn_gpu && !hparams.is_swa(il)) {
+        return dev_layer(hparams.n_layer() - 1);
+    }
+    return dev_layer(il);
+}
+
 ggml_backend_dev_t llama_model::dev_output() const {
     return pimpl->dev_output.dev;
 }
@@ -3748,6 +3758,7 @@ llama_model_params llama_model_default_params() {
         /*.no_host                     =*/ false,
         /*.no_alloc                    =*/ false,
         /*.load_mtp                    =*/ false,
+        /*.kv_full_attn_gpu            =*/ false,
     };
 
     return result;

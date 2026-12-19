@@ -1052,6 +1052,8 @@ struct llama_model {
     void print_info() const;
 
     ggml_backend_dev_t dev_layer(int il) const;
+    // device of the KV cache and attention of layer il (see llama_model_params::kv_full_attn_gpu)
+    ggml_backend_dev_t dev_kv(int il) const;
     ggml_backend_dev_t dev_output() const;
 
     ggml_backend_buffer_type_t select_buft(int il) const;

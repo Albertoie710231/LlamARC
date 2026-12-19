@@ -3530,6 +3530,18 @@ llm_graph_cb llama_context::graph_get_cb() const {
             ggml_set_name(cur, name);
         }
 
+        // run attention where the layer's KV cache is when that is not the layer's device (llama_model::dev_kv);
+        // the scheduler does not place FLASH_ATTN_EXT by its inputs, so without this the whole cache would be
+        // copied to the layer's device on every evaluation
+        if (cparams.offload_kqv && il >= 0 && strcmp(name, "fattn") == 0 && model.dev_kv(il) != model.dev_layer(il)) {
+            const auto & dev_kv = model.dev_kv(il);
+            for (const auto & backend : backends) {
+                if (ggml_backend_get_device(backend.get()) == dev_kv && ggml_backend_supports_op(backend.get(), cur)) {
+                    ggml_backend_sched_set_tensor_backend(sched.get(), cur, backend.get());
+                }
+            }
+        }
+
         // - norm may be automatically assigned to the backend of the previous layer, increasing data transfer between backends
         // - force the last op of the layer on the specified backend to avoid running it on the backend of the next layer due to scheduling
         // FIXME: fix in ggml_backend_sched

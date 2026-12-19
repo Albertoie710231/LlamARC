@@ -2460,6 +2460,14 @@ common_params_context common_params_parser_init(common_params & params, llama_ex
         }
     ).set_env("LLAMA_ARG_NO_HOST"));
     add_opt(common_arg(
+        {"--kv-full-attn-gpu"},
+        "keep the KV cache and attention of full-attention (non-sliding-window) layers on the device of the last\n"
+        "layer, also for layers whose weights stay on the CPU (helps long contexts with partial offload)",
+        [](common_params & params) {
+            params.kv_full_attn_gpu = true;
+        }
+    ).set_env("LLAMA_ARG_KV_FULL_ATTN_GPU"));
+    add_opt(common_arg(
         {"-ctk", "--cache-type-k"}, "TYPE",
         string_format(
             "KV cache data type for K\n"
