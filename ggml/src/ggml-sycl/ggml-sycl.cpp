@@ -3307,6 +3307,14 @@ catch (sycl::exception const &exc) {
 static constexpr int64_t SYCL_F32_DNNL_MIN_GEMM_FLOPS = 256 * 256 * 256;
 #endif
 
+// [TAG_GGML_PREC] both f16 GEMMs below (oneDNN with an f32 dst, oneMKL with f32 compute) accumulate in f32,
+// which meets an acc request of BF16 or F16 ("may accumulate in BF16/F16 or F32"); an explicit F32 request keeps
+// the f32 route
+static inline bool ggml_sycl_f16_gemm_acc_ok(const ggml_tensor * dst) {
+    const ggml_prec acc = ggml_prec_get_acc(dst);
+    return acc == GGML_PREC_UNDEFINED || acc == GGML_PREC_BF16 || acc == GGML_PREC_F16;
+}
+
 inline void ggml_sycl_op_mul_mat_sycl(
     ggml_backend_sycl_context & ctx,
     const ggml_tensor *src0, const ggml_tensor *src1, ggml_tensor *dst,
@@ -3383,7 +3391,7 @@ inline void ggml_sycl_op_mul_mat_sycl(
     // the f16 route converts src1 to f16 [TAG_GGML_PREC]
     use_fp16 = use_fp16 && ggml_sycl_src1_f16_ok(dst);
     if ((src0->type == GGML_TYPE_F16 || ggml_is_quantized(src0->type)) && use_fp16 && ggml_is_contiguous(src0) &&
-        row_diff == src0->ne[1] && ggml_prec_get_acc(dst) == GGML_PREC_UNDEFINED) {
+        row_diff == src0->ne[1] && ggml_sycl_f16_gemm_acc_ok(dst)) {
         ggml_sycl_pool_alloc<sycl::half> src1_as_f16(ctx.pool());
         if (src1->type != GGML_TYPE_F16) {
             scope_op_debug_print scope_dbg_print(__func__, "/to_fp16_sycl", dst, /*num_src=*/2,
@@ -7246,7 +7254,7 @@ static bool mul_mat_uses_onednn(int device, ggml_tensor * dst) {
 #endif
 #ifdef GGML_SYCL_F16
     if ((src0->type == GGML_TYPE_F16 || ggml_is_quantized(src0->type)) && ggml_is_contiguous(src0) &&
-        ggml_prec_get_acc(dst) == GGML_PREC_UNDEFINED) {
+        ggml_sycl_f16_gemm_acc_ok(dst)) {
         return true;
     }
 #endif
