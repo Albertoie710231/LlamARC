@@ -21,7 +21,8 @@ with the `dflash` NVFP4 drafter). A dense 30B model, so most layers run on the C
 |---|---|---|
 | Prompt, 2048 tokens (`-ub 2048`, llama-bench, 14 GPU layers) | 214.6 tok/s | 640 tok/s |
 | Prompt, 512 tokens (`-ub 512`, llama-bench, 14 GPU layers) | 146.6 tok/s | 307 tok/s |
-| Decode, short context, with the DFlash2 drafter (llama-server) | n/a: 8-token drafts crash on SYCL | ~14 tok/s |
+| Decode, short context, no drafter (llama-bench, 25 GPU layers) | 6.96 tok/s | 7.24 tok/s |
+| Decode, short context, with the DFlash2 drafter (llama-server, 14 GPU layers) | not measured; 8+ token drafts crash (fp32 temp of the drafter's 202k-vocab head) | ~14 tok/s (5.7 without the drafter) |
 | Decode at 128k depth, no drafter (12 GPU layers) | 2.3 tok/s | 5.0 tok/s |
 
 Perplexity (wikitext) is unchanged within noise: 8.2574 = 8.2574 for the GEMM change; 6.9114 vs 6.9173 (+0.09%,
