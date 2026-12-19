@@ -37,6 +37,12 @@ Settings that keep at least 2 GB of VRAM free with the drafter loaded
 | 32k (`-c 32768`) | 10 | 546 tok/s | 10.5 tok/s | 13.3-14.6 tok/s |
 | 64k (`-c 65536`) | 8 | 519 tok/s | 9.9 tok/s | 12.8-13.0 tok/s |
 | 128k (`-c 131072`) | 4 | 472 tok/s | 8.7 tok/s | 11.9-12.1 tok/s |
+| 128k, 8-bit KV (`-c 131072 -ctk q8_0 -ctv q8_0`) | 8 | 482.5 tok/s | 9.55 tok/s | 11.3-14.0 tok/s |
+
+The 8-bit KV cache (upstream `-ctk q8_0 -ctv q8_0`, no code change here) halves the full-attention caches, which frees
+room for 4 more GPU layers at 128k. Perplexity (wikitext, `-c 4096`, 2 chunks): 6.9173 with f16, 6.9189 with q8_0
+(+0.02%, inside +/-0.28); the 128k answer was the same text. The 32k and 64k rows above use the f16 cache and were not
+re-measured with it. Decode-at-depth numbers are single runs; drafter acceptance varies between runs.
 
 Build (oneAPI): `cmake -B build -G Ninja -DCMAKE_C_COMPILER=icx -DCMAKE_CXX_COMPILER=icpx -DGGML_SYCL=ON
 -DGGML_SYCL_TARGET=INTEL -DGGML_SYCL_DEVICE_ARCH=bmg-g21 -DGGML_SYCL_F16=ON && cmake --build build`
