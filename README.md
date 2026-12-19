@@ -1,3 +1,50 @@
+# LlamARC
+
+**An unofficial fork of [llama.cpp](https://github.com/ggml-org/llama.cpp) with SYCL changes for Intel Arc GPUs.**
+It is not affiliated with ggml-org. Everything below the line is the upstream README, unchanged.
+
+The changes are three commits on top of upstream `26c4f74c7`, aimed at running large models that do not fit in VRAM
+(partial offload) on a 12 GB Arc B580. They are generic: no model is hard-coded.
+
+| Commit | What it does |
+|---|---|
+| `sycl: packed DP4A, 8-code FP4 decode, NVFP4 mat-vec up to 16 columns` | int8 dot products as the SPIR-V `SDotKHR` builtin instead of byte-wise C++ (`GGML_SYCL_SPV_DOT`, on by default); FP4 (NVFP4/MXFP4) decoded 8 codes per word; NVFP4 mat-vec kernel taken up to 16 columns, so speculative-decoding checks stay on it |
+| `sycl: let BF16/F16 accumulation requests use the f16 GEMM route` | llama-graph tags NVFP4 mat-muls "accumulate in BF16 or better"; the SYCL f16 GEMM route (f32 accumulation) only took untagged ones, so NVFP4 prompt GEMMs fell back to dequantize-to-f32 + f32 GEMM |
+| `llama: --kv-full-attn-gpu keeps full-attention KV + attention on the GPU` | new flag: the KV cache and attention of full-attention (non-sliding-window) layers stay on the GPU even when the layer's weights run on the CPU |
+
+### Measured: Muse-Glimmer-1.5-30B NVFP4 on one Arc B580 (12 GB) + Ryzen 9 9950X3D
+
+Model: [unsloth/Muse-Glimmer-1.5-30B-GGUF](https://huggingface.co/unsloth/Muse-Glimmer-1.5-30B-GGUF) (`Muse-Glimmer-1.5-30B-NVFP4.gguf`
+with the `dflash` NVFP4 drafter). A dense 30B model, so most layers run on the CPU.
+
+| | upstream | LlamARC |
+|---|---|---|
+| Prompt, 2048 tokens (`-ub 2048`, llama-bench, 14 GPU layers) | 214.6 tok/s | 640 tok/s |
+| Prompt, 512 tokens (`-ub 512`, llama-bench, 14 GPU layers) | 146.6 tok/s | 307 tok/s |
+| Decode, short context, with the DFlash2 drafter (llama-server) | n/a: 8-token drafts crash on SYCL | ~14 tok/s |
+| Decode at 128k depth, no drafter (12 GPU layers) | 2.3 tok/s | 5.0 tok/s |
+
+Perplexity (wikitext) is unchanged within noise: 8.2574 = 8.2574 for the GEMM change; 6.9114 vs 6.9173 (+0.09%,
+inside +/-0.28) for `--kv-full-attn-gpu`, whose attention now runs in the SYCL kernel instead of the CPU one.
+`test-backend-ops` MUL_MAT (2802) and MUL_MAT_ID (1667) pass on the B580.
+
+Settings that keep at least 2 GB of VRAM free with the drafter loaded
+(`-fa on -b 2048 -ub 2048 -np 1 --kv-full-attn-gpu -md <dflash drafter> -ngld 99 --spec-type draft-dflash2`):
+
+| Context | `-ngl` | Prompt | Decode at that depth | Decode, short context |
+|---|---|---|---|---|
+| 32k (`-c 32768`) | 10 | 546 tok/s | 10.5 tok/s | 13.3-14.6 tok/s |
+| 64k (`-c 65536`) | 8 | 519 tok/s | 9.9 tok/s | 12.8-13.0 tok/s |
+| 128k (`-c 131072`) | 4 | 472 tok/s | 8.7 tok/s | 11.9-12.1 tok/s |
+
+Build (oneAPI): `cmake -B build -G Ninja -DCMAKE_C_COMPILER=icx -DCMAKE_CXX_COMPILER=icpx -DGGML_SYCL=ON
+-DGGML_SYCL_TARGET=INTEL -DGGML_SYCL_DEVICE_ARCH=bmg-g21 -DGGML_SYCL_F16=ON && cmake --build build`
+
+The 8-code FP4 decode and the packed DP4A follow ideas from [ArcAngel](https://github.com/itstxl/arcangel), an inference
+engine for Intel Arc, which documents both in its PERF.md.
+
+---
+
 # llama.cpp
 
 ![llama.cpp](https://raw.githubusercontent.com/ggml-org/llama-brand/refs/heads/master/logo/svg/cover/llama-cpp/cover-llama-cpp-dark.svg)
